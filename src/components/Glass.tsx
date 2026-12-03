@@ -9,7 +9,7 @@ import { useTheme } from '../theme/ThemeProvider';
 import { POP_DARK, popMode } from '../theme/pop';
 import { Ionicons } from '@expo/vector-icons';
 import { SmartImage } from './Cover';
-import type { Track } from '../data/mock';
+import type { Track } from '../native/MusicBridge';
 
 // Lớp kính mờ (frosted) phủ kín khung chứa nó, đặt làm con đầu tiên của dock, mini player, popup...
 // Gồm: làm mờ phần phía sau (độ mờ chỉnh trong Theme Studio) + lớp màu theo theme + viền mảnh.
@@ -33,8 +33,10 @@ export function useGlass() {
   };
 }
 
-// Liquid Glass thật của iOS (iOS 26 trở lên, cần bản app có module expo-glass-effect).
-// Không có (Android, iOS cũ, bản app cũ chưa build lại) thì dùng kính tự vẽ bên dưới.
+// Real Liquid Glass:
+// - iOS 26+: native UIGlassEffect via expo-glass-effect
+// - Android 13+ (API 33+): real-time AGSL refraction shader via react-native-liquid-glassmorphism
+// - Older OS / Web: falls back to self-drawn BlurView + LinearGradient below
 type LGModule = typeof import('expo-glass-effect');
 const LG: LGModule | null = (() => {
   if (Platform.OS !== 'ios') return null;
@@ -45,7 +47,37 @@ const LG: LGModule | null = (() => {
     return null;
   }
 })();
-export const hasLiquidGlass = !!LG;
+
+type AndroidLGProps = {
+  variant?: 'regular' | 'clear';
+  tintColor?: string;
+  borderRadius?: number;
+  blurRadius?: number;
+  refraction?: number;
+  interactive?: boolean;
+  tilt?: boolean;
+  pointerEvents?: 'auto' | 'none' | 'box-none' | 'box-only';
+  style?: any;
+  children?: React.ReactNode;
+};
+type AndroidLGModule = {
+  LiquidGlassView: React.ComponentType<AndroidLGProps>;
+  isLiquidGlassAvailable?: () => boolean;
+};
+const AndroidLG: AndroidLGModule | null = (() => {
+  if (Platform.OS !== 'android' || Number(Platform.Version) < 33) return null;
+  try {
+    const m = require('react-native-liquid-glassmorphism') as AndroidLGModule;
+    if (typeof m?.isLiquidGlassAvailable === 'function' && !m.isLiquidGlassAvailable()) {
+      return null;
+    }
+    return m?.LiquidGlassView ? m : null;
+  } catch {
+    return null;
+  }
+})();
+
+export const hasLiquidGlass = !!LG || !!AndroidLG;
 
 // ---------------- Liquid Glass chỉ dùng ở dock + mini player ----------------
 // 4 lần sửa (2544d2d, 32c715e, 319da56, 43636ed) không giữ được Liquid Glass trong các vùng hay bị ẩn / làm mờ (tab, trang mở chồng,
@@ -219,6 +251,22 @@ export function GlassFill({
         tintColor={tint}
         colorScheme={dark ? 'dark' : 'light'}
         style={[StyleSheet.absoluteFill, SQUIRCLE, { borderRadius: radius, overflow: 'hidden' }]}
+      />
+    );
+  }
+
+  // ---- Android 13+ (API 33+): real-time AGSL Liquid Glass refraction shader
+  if (AndroidLG && !noRim && !inside) {
+    const tint = `rgba(${glassRgb},${Math.min(0.65, 0.08 + 0.24 * g.level + solid * 0.14).toFixed(2)})`;
+    const LiquidGlass = AndroidLG.LiquidGlassView;
+    return (
+      <LiquidGlass
+        pointerEvents="none"
+        variant="clear"
+        tintColor={tint}
+        borderRadius={radius}
+        blurRadius={Math.round(4 + g.level * 18)}
+        style={[StyleSheet.absoluteFill, { borderRadius: radius }]}
       />
     );
   }

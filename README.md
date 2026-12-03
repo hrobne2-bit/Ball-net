@@ -1,6 +1,6 @@
 # Zyx × OpenTune (Stage 1)
 
-Open-source (**GPL-3.0**) Android music app combining **Zyx**'s React Native / Expo UI with **OpenTune**'s Kotlin `:innertube` engine.
+Open-source (**GPL-3.0**) Android music app combining **Zyx**'s React Native / Expo UI, **OpenTune**'s Kotlin `:innertube` engine, and **react-native-liquid-glassmorphism** (AGSL refraction shaders on Android 13+).
 
 ---
 
@@ -23,6 +23,9 @@ Open-source (**GPL-3.0**) Android music app combining **Zyx**'s React Native / E
 4. **Search Screen Integration (`src/screens/SearchScreen.tsx`)**
    - Replaced `../data/mock` (`genres`) and `youtubei.js` (`ytmusic`) calls on `SearchScreen` with `MusicBridge`.
    - **Playback (`src/player/PlayerProvider.tsx` / `src/music/audioPlayer.ts`) is intentionally untouched in Stage 1.**
+5. **Android Liquid Glass (`src/components/Glass.tsx`, `package.json`, `app.json`)**
+   - Wired `react-native-liquid-glassmorphism` (`^1.2.1`) and its Expo config plugin.
+   - `GlassFill` renders real-time AGSL refraction `<LiquidGlassView>` on Android 13+ (API 33+), `expo-glass-effect` on iOS 26+, and falls back to `BlurView` + `LinearGradient` on older OS versions.
 
 ---
 
@@ -49,9 +52,9 @@ Because Expo + React Native native modules (`Skia`, `Reanimated`, `react-native-
 2. If you didn't include `[build]` in your commit message, select **Build Android APK** (`.github/workflows/build-android.yml`) and tap **Run workflow**.
 3. Wait for the `android` job to finish (~8–15 minutes on first run).
    - What CI runs automatically:
-     1. `npm ci`
+     1. `npm install`
      2. `npx expo prebuild --platform android --no-install` (generates `android/`)
-     3. `node scripts/ci/wire-innertube.js` (copies `native/innertube/` and `MusicBridge*.kt` into `android/`, wires `:innertube`, `jitpack.io`, `kotlin-serialization`, `coreLibraryDesugaring`, `MainApplication.kt`, and R8 keep rules)
+     3. `node scripts/ci/wire-innertube.js` (copies `native/innertube/` and `MusicBridge*.kt` into `android/`, wires `:innertube`, `jitpack.io`, `kotlin-serialization`, `coreLibraryDesugaring`, `MainApplication.kt`, and R8 keep rules including `com.liquidglassmorphism.**`)
      4. `node scripts/ci/android-signing.js` (falls back to debug keystore if no signing secrets are set)
      5. `node scripts/ci/android-release-tuning.js`
      6. `./gradlew assembleRelease`
@@ -74,22 +77,13 @@ If you want release-signed APKs instead of the automatic debug keystore fallback
 
 ## Optional: Local PC Build (Node 22 + JDK 17 + Android SDK)
 ```bash
-npm ci
+npm install
 npx expo prebuild --platform android --no-install
 node scripts/ci/wire-innertube.js
 cd android
 ./gradlew assembleDebug
 ```
 The debug APK will be at `android/app/build/outputs/apk/debug/app-debug.apk`.
-
----
-
-## Optional: Installing `react-native-liquid-glassmorphism`
-`react-native-liquid-glassmorphism` is not yet wired into `SearchScreen.tsx` in Stage 1 (`SearchScreen.tsx` uses `zyx`'s existing `GlassFill` / `glassShadow` components). When you're ready in Stage 2+ to swap in `LiquidGlassView`, add it to `package.json`:
-```bash
-npm install react-native-liquid-glassmorphism
-```
-and regenerate `package-lock.json` before running CI.
 
 ---
 
@@ -103,4 +97,4 @@ and regenerate `package-lock.json` before running CI.
 - **License:** GNU General Public License v3.0 (`LICENSE`)
 - **UI Base:** [henrywizzrd/zyx](https://github.com/henrywizzrd/zyx) (MIT)
 - **Music Engine (`innertube`):** [Arturo254/OpenTune](https://codeberg.org/Arturo254/OpenTune) (GPL-3.0)
-- **Liquid Glass reference:** [himanshu-lal4/react-native-liquid-glassmorphism](https://github.com/himanshu-lal4/react-native-liquid-glassmorphism) (MIT)
+- **Liquid Glass:** [himanshu-lal4/react-native-liquid-glassmorphism](https://github.com/himanshu-lal4/react-native-liquid-glassmorphism) (MIT)

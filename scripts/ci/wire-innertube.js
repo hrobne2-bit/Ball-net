@@ -101,6 +101,7 @@ const extraRules = `
 # ---- MusicBridge + OpenTune innertube ----
 -keep class com.henrywizzrd.zyx.music.** { *; }
 -keep class com.arturo254.opentune.innertube.** { *; }
+-keep class com.liquidglassmorphism.** { *; }
 -keepattributes *Annotation*,Signature,InnerClasses,EnclosingMethod
 -keepclassmembers class * {
     @com.facebook.react.bridge.ReactMethod <methods>;
