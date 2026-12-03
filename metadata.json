@@ -1,6 +1,6 @@
 {
-  "name": "",
-  "description": "",
+  "name": "Zyx OpenTune",
+  "description": "GPL-3.0 Android music app combining Zyx React Native UI with OpenTune's Kotlin innertube engine.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

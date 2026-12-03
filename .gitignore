@@ -1,3 +1,15 @@
+# Dependencies & Expo
+node_modules/
+.expo/
+dist/
+web-build/
+expo-env.d.ts
+
+# Generated native folders
+/android/
+/ios/
+
+# Gradle & IDE (template)
 *.iml
 .gradle
 .kotlin
@@ -14,5 +26,25 @@
 .externalNativeBuild
 .cxx
 local.properties
+
+# Secrets & keystores
 .env
+.env*.local
+*.jks
+*.p8
+*.p12
+*.key
+*.mobileprovision
+*.orig.*
 debug.keystore
+
+# Metro & debug logs
+.metro-health-check*
+npm-debug.*
+yarn-debug.*
+yarn-error.*
+*.tsbuildinfo
+*.pem
+*.apk
+*.zip
+graphify-out/

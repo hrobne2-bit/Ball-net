@@ -1,0 +1,62 @@
+name: Build Android APK
+
+on:
+  workflow_dispatch:
+  push:
+
+jobs:
+  android:
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[build]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: zulu
+          java-version: 17
+
+      - run: npm ci
+
+      - name: Prebuild Android
+        run: npx expo prebuild --platform android --no-install
+
+      - name: Wire innertube & MusicBridge
+        run: node scripts/ci/wire-innertube.js
+
+      - name: Android signing (debug fallback if no secret)
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: node scripts/ci/android-signing.js
+
+      - name: Android release tuning (ABI splits + R8 rules)
+        run: node scripts/ci/android-release-tuning.js
+
+      - name: Build APK
+        working-directory: android
+        env:
+          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
+          SENTRY_ALLOW_FAILURE: true
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEYSTORE_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a,armeabi-v7a -Pandroid.enableMinifyInReleaseBuilds=true -Pexpo.useLegacyPackaging=true --no-daemon
+
+      - name: Collect APKs
+        run: |
+          ls -la android/app/build/outputs/apk/release/
+          mv android/app/build/outputs/apk/release/app-arm64-v8a-release.apk Zyx.apk
+          mv android/app/build/outputs/apk/release/app-armeabi-v7a-release.apk Zyx-32bit.apk
+
+      - uses: actions/upload-artifact@v5
+        with:
+          name: Zyx-android
+          path: |
+            Zyx.apk
+            Zyx-32bit.apk
