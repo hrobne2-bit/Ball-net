@@ -21,16 +21,45 @@ for (const file of ['MusicBridge.kt', 'MusicBridgePackage.kt']) {
   fs.copyFileSync(path.join(srcBridgeDir, file), path.join(dstBridgeDir, file));
 }
 
+function detectKotlinVersion() {
+  const candidates = [
+    [path.join(androidDir, 'gradle.properties'), /^\s*android\.kotlinVersion\s*=\s*([^\s#]+)/m],
+    [path.join(androidDir, 'build.gradle'), /kotlinVersion\s*=\s*.*?['"]([0-9]+\.[0-9]+\.[0-9]+[^'"]*)['"]/],
+    [path.join(androidDir, 'build.gradle'), /kotlin-gradle-plugin:([0-9]+\.[0-9]+\.[0-9]+[^'")\s]*)/],
+    [path.join('node_modules', '@react-native', 'gradle-plugin', 'gradle', 'libs.versions.toml'), /^\s*kotlin\s*=\s*["']([^"']+)["']/m],
+    [path.join('node_modules', 'react-native', 'gradle', 'libs.versions.toml'), /^\s*kotlin\s*=\s*["']([^"']+)["']/m],
+    [path.join('node_modules', 'expo-modules-core', 'android', 'build.gradle'), /kotlinVersion\s*=\s*.*?['"]([0-9]+\.[0-9]+\.[0-9]+[^'"]*)['"]/],
+  ];
+  for (const [filePath, regex] of candidates) {
+    if (!fs.existsSync(filePath)) continue;
+    const text = fs.readFileSync(filePath, 'utf8');
+    const match = text.match(regex);
+    if (match && match[1]) {
+      return match[1].trim();
+    }
+  }
+  return '2.3.21';
+}
+
+const kotlinVersion = detectKotlinVersion();
+console.log(`Detected Kotlin version: ${kotlinVersion}`);
+
 // 3. Wire :innertube and jitpack.io in android/settings.gradle
 const settingsPath = path.join(androidDir, 'settings.gradle');
 let settings = fs.readFileSync(settingsPath, 'utf8');
 if (!settings.includes("include ':innertube'") && !settings.includes('include(":innertube")')) {
   settings += `\ninclude ':innertube'\nproject(':innertube').projectDir = new File(rootDir, 'innertube')\n`;
 }
-if (!settings.includes('jitpack.io')) {
+if (!settings.includes('jitpack.io') && /dependencyResolutionManagement\s*\{[\s\S]*?repositories\s*\{/.test(settings)) {
   settings = settings.replace(
-    /repositories\s*\{/,
-    `repositories {\n    maven { url 'https://jitpack.io' }`
+    /(dependencyResolutionManagement\s*\{[\s\S]*?repositories\s*\{)/,
+    `$1\n    maven { url 'https://jitpack.io' }`
+  );
+}
+if (!settings.includes('gradlePluginPortal') && /pluginManagement\s*\{[\s\S]*?repositories\s*\{/.test(settings)) {
+  settings = settings.replace(
+    /(pluginManagement\s*\{[\s\S]*?repositories\s*\{)/,
+    `$1\n    gradlePluginPortal()`
   );
 }
 fs.writeFileSync(settingsPath, settings);
@@ -38,17 +67,43 @@ fs.writeFileSync(settingsPath, settings);
 // 4. Add kotlin-serialization classpath and jitpack.io in android/build.gradle
 const rootGradlePath = path.join(androidDir, 'build.gradle');
 let rootGradle = fs.readFileSync(rootGradlePath, 'utf8');
-if (!rootGradle.includes('kotlin-serialization')) {
-  rootGradle = rootGradle.replace(
-    /(classpath\(['"]org\.jetbrains\.kotlin:kotlin-gradle-plugin[^)]*\))/,
-    `$1\n    classpath("org.jetbrains.kotlin:kotlin-serialization:\${findProperty('android.kotlinVersion') ?: '2.3.20'}")`
+let serializationWired = rootGradle.includes('kotlin-serialization');
+if (!serializationWired) {
+  const buildscriptDepsRe = /(buildscript\s*\{[\s\S]*?dependencies\s*\{)/;
+  if (buildscriptDepsRe.test(rootGradle)) {
+    rootGradle = rootGradle.replace(
+      buildscriptDepsRe,
+      `$1\n    classpath("org.jetbrains.kotlin:kotlin-serialization:${kotlinVersion}")`
+    );
+    serializationWired = true;
+    console.log(`Added kotlin-serialization:${kotlinVersion} to android/build.gradle buildscript`);
+  }
+}
+if (!serializationWired) {
+  const innertubeGradlePath = path.join(dstInnertube, 'build.gradle.kts');
+  let innertubeGradle = fs.readFileSync(innertubeGradlePath, 'utf8');
+  innertubeGradle = innertubeGradle.replace(
+    'id("org.jetbrains.kotlin.plugin.serialization")',
+    `id("org.jetbrains.kotlin.plugin.serialization") version "${kotlinVersion}"`
   );
+  fs.writeFileSync(innertubeGradlePath, innertubeGradle);
+  console.log(`Injected serialization plugin version ${kotlinVersion} into android/innertube/build.gradle.kts`);
 }
 if (!rootGradle.includes('jitpack.io')) {
-  rootGradle = rootGradle.replace(
-    /(allprojects\s*\{[\s\S]*?repositories\s*\{)/,
-    `$1\n    maven { url 'https://jitpack.io' }`
-  );
+  const allProjectsReposRe = /(allprojects\s*\{[\s\S]*?repositories\s*\{)/;
+  if (allProjectsReposRe.test(rootGradle)) {
+    rootGradle = rootGradle.replace(
+      allProjectsReposRe,
+      `$1\n    maven { url 'https://jitpack.io' }`
+    );
+  } else if (!settings.includes('jitpack.io')) {
+    const innertubeGradlePath = path.join(dstInnertube, 'build.gradle.kts');
+    let innertubeGradle = fs.readFileSync(innertubeGradlePath, 'utf8');
+    if (!innertubeGradle.includes('jitpack.io')) {
+      innertubeGradle += `\nrepositories {\n    mavenCentral()\n    maven("https://jitpack.io")\n}\n`;
+      fs.writeFileSync(innertubeGradlePath, innertubeGradle);
+    }
+  }
 }
 fs.writeFileSync(rootGradlePath, rootGradle);
 
@@ -92,6 +147,9 @@ if (!mainApp.includes('MusicBridgePackage')) {
     /(PackageList\(this\)\.packages\.apply\s*\{)/,
     `$1\n              add(MusicBridgePackage())`
   );
+  if (!mainApp.includes('add(MusicBridgePackage())')) {
+    throw new Error('MainApplication.kt: PackageList(this).packages.apply { block not found');
+  }
 }
 fs.writeFileSync(mainAppPath, mainApp);
 
